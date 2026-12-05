@@ -22,7 +22,7 @@ def get_cosmos_db():
 # ==========================================
 # This runs ONLY when All_Diets.csv is updated
 @app.blob_trigger(arg_name="myblob", path="datasets/All_Diets.csv", 
-                  connection="AZURE_STORAGE_CONNECTION_STRING")
+                  connection="AzureWebJobsStorage")
 def process_diet_file(myblob: func.InputStream):
     print(f"Blob trigger fired for: {myblob.name}")
     
