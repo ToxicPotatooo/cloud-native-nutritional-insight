@@ -8,212 +8,283 @@
       href="https://cdn.jsdelivr.net/npm/tailwindcss@2.0.0/dist/tailwind.min.css"
       rel="stylesheet"
     />
-    <!-- Chart.js Library -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   </head>
-  <body class="bg-gray-100 min-h-screen flex flex-col">
-    <header class="bg-blue-600 p-4 text-white shadow-md">
-      <div class="container mx-auto flex justify-between items-center">
-        <h1 class="text-3xl font-semibold">Nutritional Insights Dashboard</h1>
-        <div class="text-sm">
-          <p>
-            Last refreshed:
-            <span id="execution-time" class="font-bold text-yellow-300"
-              >Loading...</span
-            >
-          </p>
-        </div>
-      </div>
-    </header>
+  <body class="bg-gray-100">
+    <!-- ========================================== -->
+    <!-- 1. LOGIN SCREEN (Visible by default)       -->
+    <!-- ========================================== -->
+    <div
+      id="login-screen"
+      class="min-h-screen flex items-center justify-center bg-gray-100"
+    >
+      <div class="bg-white p-8 rounded-lg shadow-lg w-full max-w-md">
+        <h2 class="text-2xl font-bold mb-6 text-center text-blue-600">
+          Nutritional Insights
+        </h2>
 
-    <main class="container mx-auto p-6 flex-grow">
-      <section class="mb-8 flex justify-between items-center">
-        <h2 class="text-2xl font-semibold">Cloud Data Insights</h2>
+        <div
+          id="error-msg"
+          class="bg-red-100 text-red-700 p-2 rounded mb-4 hidden text-sm"
+        ></div>
+
+        <div class="mb-4">
+          <label class="block text-gray-700 text-sm font-bold mb-2"
+            >Email</label
+          >
+          <input
+            id="email"
+            type="email"
+            placeholder="test@student.com"
+            class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <div class="mb-6">
+          <label class="block text-gray-700 text-sm font-bold mb-2"
+            >Password</label
+          >
+          <input
+            id="password"
+            type="password"
+            placeholder="********"
+            class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <!-- Name field (Only needed for registration) -->
+        <div id="name-group" class="mb-6 hidden">
+          <label class="block text-gray-700 text-sm font-bold mb-2">Name</label>
+          <input
+            id="name"
+            type="text"
+            placeholder="Edwin"
+            class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
         <button
-          onclick="fetchDataAndRenderCharts()"
-          class="bg-blue-600 text-white py-2 px-6 rounded shadow hover:bg-blue-700 transition"
+          id="auth-btn"
+          class="w-full bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 font-bold mb-4"
         >
-          Refresh Data
+          Login
         </button>
-      </section>
 
-      <!-- Charts Grid -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Bar Chart -->
-        <div class="bg-white p-6 shadow-lg rounded-lg">
-          <h3 class="font-semibold text-lg mb-2">
-            Average Macronutrients by Diet
-          </h3>
-          <p class="text-sm text-gray-600 mb-4">
-            Protein, Carbs, and Fat content (g)
-          </p>
-          <div class="relative h-64">
-            <canvas id="barChart"></canvas>
-          </div>
+        <div class="text-center">
+          <button
+            id="toggle-auth"
+            class="text-sm text-blue-600 hover:underline"
+          >
+            Need an account? Register
+          </button>
         </div>
 
-        <!-- Pie Chart -->
-        <div class="bg-white p-6 shadow-lg rounded-lg">
-          <h3 class="font-semibold text-lg mb-2">Protein Distribution</h3>
-          <p class="text-sm text-gray-600 mb-4">
-            Share of average protein across diets
-          </p>
-          <div class="relative h-64">
-            <canvas id="pieChart"></canvas>
-          </div>
-        </div>
+        <hr class="my-6" />
 
-        <!-- Scatter Plot -->
-        <div class="bg-white p-6 shadow-lg rounded-lg md:col-span-2">
-          <h3 class="font-semibold text-lg mb-2">Nutrient Relationships</h3>
-          <p class="text-sm text-gray-600 mb-4">
-            Comparing Protein vs. Carbs across different diets
-          </p>
-          <div class="relative h-80">
-            <canvas id="scatterChart"></canvas>
-          </div>
-        </div>
+        <!-- OAuth Button -->
+        <button
+          class="w-full bg-gray-800 text-white py-2 px-4 rounded hover:bg-gray-900 flex justify-center items-center"
+        >
+          Login with GitHub (Coming Soon)
+        </button>
       </div>
-    </main>
+    </div>
 
-    <footer class="bg-blue-600 p-4 text-white text-center mt-10">
-      <p>&copy; 2026 Nutritional Insights. All Rights Reserved.</p>
-    </footer>
+    <!-- ========================================== -->
+    <!-- 2. DASHBOARD (Hidden until logged in)      -->
+    <!-- ========================================== -->
+    <div id="dashboard-screen" class="hidden">
+      <header
+        class="bg-blue-600 p-4 text-white flex justify-between items-center"
+      >
+        <h1 class="text-2xl font-semibold">Nutritional Insights</h1>
 
+        <!-- User Name and Logout -->
+        <div class="flex items-center gap-4">
+          <span class="text-sm font-semibold"
+            >Welcome, <span id="user-display-name"></span
+          ></span>
+          <button
+            id="logout-btn"
+            class="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600"
+          >
+            Logout
+          </button>
+        </div>
+      </header>
+
+      <main class="container mx-auto p-6">
+        <!-- Explore Insights -->
+        <section class="mb-8">
+          <h2 class="text-2xl font-semibold mb-4">
+            Explore Nutritional Insights
+          </h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="bg-white p-4 shadow-lg rounded-lg">
+              <h3 class="font-semibold">Dashboard Data</h3>
+              <p class="text-sm text-gray-600">
+                Total Recipes:
+                <span id="total-recipes" class="font-bold text-blue-600"></span>
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Filters -->
+        <section class="mb-8">
+          <h2 class="text-2xl font-semibold mb-4">
+            Filters and Data Interaction
+          </h2>
+          <div class="flex flex-wrap gap-4">
+            <input
+              type="text"
+              placeholder="Search by keyword..."
+              class="p-2 border rounded w-full sm:w-auto"
+            />
+            <select class="p-2 border rounded w-full sm:w-auto">
+              <option value="all">All Diet Types</option>
+              <option value="vegan">Vegan</option>
+              <option value="keto">Keto</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- Pagination -->
+        <section>
+          <h2 class="text-2xl font-semibold mb-4">Pagination</h2>
+          <div class="flex justify-center gap-2 mt-4">
+            <button class="px-3 py-1 bg-gray-300 rounded hover:bg-gray-400">
+              Previous
+            </button>
+            <button class="px-3 py-1 bg-blue-600 text-white rounded">1</button>
+            <button class="px-3 py-1 bg-gray-300 rounded hover:bg-gray-400">
+              2
+            </button>
+            <button class="px-3 py-1 bg-gray-300 rounded hover:bg-gray-400">
+              Next
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 3. JAVASCRIPT LOGIC                        -->
+    <!-- ========================================== -->
     <script>
-      const API_URL =
-        "https://diet-analysis-func-2026-c6gebmdve7fyebas.canadacentral-01.azurewebsites.net/api/get_nutrition_data";
+      // --- REPLACE THESE WITH YOUR ACTUAL AZURE URLS ---
+      const API_BASE_URL =
+        "https://diet-analysis-func-2026.azurewebsites.net/api";
 
-      let barChartInstance = null;
-      let pieChartInstance = null;
-      let scatterChartInstance = null;
+      const loginScreen = document.getElementById("login-screen");
+      const dashboardScreen = document.getElementById("dashboard-screen");
+      const userDisplayName = document.getElementById("user-display-name");
+      const authBtn = document.getElementById("auth-btn");
+      const toggleAuthBtn = document.getElementById("toggle-auth");
+      const nameGroup = document.getElementById("name-group");
+      const errorMsg = document.getElementById("error-msg");
+      const totalRecipes = document.getElementById("total-recipes");
 
-      async function fetchDataAndRenderCharts() {
+      let isLoginMode = true;
+
+      // 1. Check if user is already logged in
+      window.onload = () => {
+        const token = localStorage.getItem("jwt_token");
+        const name = localStorage.getItem("user_name");
+        if (token && name) {
+          showDashboard(name);
+          fetchDashboardData(token);
+        }
+      };
+
+      // 2. Toggle between Login and Register
+      toggleAuthBtn.addEventListener("click", () => {
+        isLoginMode = !isLoginMode;
+        if (isLoginMode) {
+          authBtn.textContent = "Login";
+          toggleAuthBtn.textContent = "Need an account? Register";
+          nameGroup.classList.add("hidden");
+        } else {
+          authBtn.textContent = "Register";
+          toggleAuthBtn.textContent = "Already have an account? Login";
+          nameGroup.classList.remove("hidden");
+        }
+        errorMsg.classList.add("hidden");
+      });
+
+      // 3. Handle Login/Register submission
+      authBtn.addEventListener("click", async () => {
+        const email = document.getElementById("email").value;
+        const password = document.getElementById("password").value;
+        const name = document.getElementById("name").value;
+
+        const endpoint = isLoginMode ? "/login" : "/register";
+        const payload = isLoginMode
+          ? { email, password }
+          : { email, password, name };
+
         try {
-          document.getElementById("execution-time").innerText = "Fetching...";
-
-          // Fetch data from Azure Function
-          const response = await fetch(API_URL);
-          if (!response.ok) throw new Error("Failed to fetch data");
+          authBtn.textContent = "Processing...";
+          const response = await fetch(API_BASE_URL + endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
 
           const data = await response.json();
 
-          // Process Data for Charts
-          const labels = data.map((item) => item.Diet_type);
-          const proteinData = data.map((item) => item["Protein(g)"]);
-          const carbsData = data.map((item) => item["Carbs(g)"]);
-          const fatData = data.map((item) => item["Fat(g)"]);
+          if (!response.ok) {
+            throw new Error(data || "Authentication failed");
+          }
 
-          // Update Metadata Time
-          document.getElementById("execution-time").innerText =
-            new Date().toLocaleTimeString();
-
-          // Destroy existing charts if they exist (prevents duplication on refresh)
-          if (barChartInstance) barChartInstance.destroy();
-          if (pieChartInstance) pieChartInstance.destroy();
-          if (scatterChartInstance) scatterChartInstance.destroy();
-
-          // 1. Render Bar Chart
-          const barCtx = document.getElementById("barChart").getContext("2d");
-          barChartInstance = new Chart(barCtx, {
-            type: "bar",
-            data: {
-              labels: labels,
-              datasets: [
-                {
-                  label: "Protein (g)",
-                  data: proteinData,
-                  backgroundColor: "#FF6384",
-                },
-                {
-                  label: "Carbs (g)",
-                  data: carbsData,
-                  backgroundColor: "#36A2EB",
-                },
-                { label: "Fat (g)", data: fatData, backgroundColor: "#FFCE56" },
-              ],
-            },
-            options: { responsive: true, maintainAspectRatio: false },
-          });
-
-          // 2. Render Pie Chart
-          const pieCtx = document.getElementById("pieChart").getContext("2d");
-          pieChartInstance = new Chart(pieCtx, {
-            type: "pie",
-            data: {
-              labels: labels,
-              datasets: [
-                {
-                  data: proteinData,
-                  backgroundColor: [
-                    "#FF6384",
-                    "#36A2EB",
-                    "#FFCE56",
-                    "#4BC0C0",
-                    "#9966FF",
-                    "#FF9F40",
-                    "#C9CBCF",
-                  ],
-                },
-              ],
-            },
-            options: { responsive: true, maintainAspectRatio: false },
-          });
-
-          // 3. Render Scatter Chart
-          const scatterCtx = document
-            .getElementById("scatterChart")
-            .getContext("2d");
-          // Map data into {x: carbs, y: protein} for scatter plot
-          const scatterData = data.map((item) => ({
-            x: item["Carbs(g)"],
-            y: item["Protein(g)"],
-            label: item.Diet_type,
-          }));
-
-          scatterChartInstance = new Chart(scatterCtx, {
-            type: "scatter",
-            data: {
-              datasets: [
-                {
-                  label: "Diet Types",
-                  data: scatterData,
-                  backgroundColor: "#4BC0C0",
-                  pointRadius: 8,
-                  pointHoverRadius: 12,
-                },
-              ],
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              scales: {
-                x: { title: { display: true, text: "Carbs (g)" } },
-                y: { title: { display: true, text: "Protein (g)" } },
-              },
-              plugins: {
-                tooltip: {
-                  callbacks: {
-                    label: function (context) {
-                      return `${context.raw.label}: Protein ${context.raw.y}g, Carbs ${context.raw.x}g`;
-                    },
-                  },
-                },
-              },
-            },
-          });
+          if (isLoginMode) {
+            // Save token and show dashboard
+            localStorage.setItem("jwt_token", data.token);
+            localStorage.setItem("user_name", data.name);
+            showDashboard(data.name);
+            fetchDashboardData(data.token);
+          } else {
+            alert("Registration successful! Please login.");
+            toggleAuthBtn.click(); // Switch back to login
+          }
         } catch (error) {
-          console.error("Error fetching data:", error);
-          document.getElementById("execution-time").innerText =
-            "Error loading data";
-          alert(
-            "Failed to fetch data from Azure Function. Check the console for details.",
-          );
+          errorMsg.textContent = error.message;
+          errorMsg.classList.remove("hidden");
+        } finally {
+          authBtn.textContent = isLoginMode ? "Login" : "Register";
         }
+      });
+
+      // 4. Show Dashboard
+      function showDashboard(name) {
+        loginScreen.classList.add("hidden");
+        dashboardScreen.classList.remove("hidden");
+        userDisplayName.textContent = name;
       }
 
-      // Load data when page loads
-      window.onload = fetchDataAndRenderCharts;
+      // 5. Logout
+      document.getElementById("logout-btn").addEventListener("click", () => {
+        localStorage.removeItem("jwt_token");
+        localStorage.removeItem("user_name");
+        dashboardScreen.classList.add("hidden");
+        loginScreen.classList.remove("hidden");
+      });
+
+      // 6. Fetch cached data from your Phase 3 API
+      async function fetchDashboardData(token) {
+        try {
+          // Note: If your API doesn't require the token yet, you can remove the Authorization header
+          const response = await fetch(API_BASE_URL + "/get_nutrition_data", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const data = await response.json();
+
+          if (data.total_recipes) {
+            totalRecipes.textContent = data.total_recipes;
+          }
+        } catch (error) {
+          console.error("Failed to fetch dashboard data:", error);
+        }
+      }
     </script>
   </body>
 </html>
