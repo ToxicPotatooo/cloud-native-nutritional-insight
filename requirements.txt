@@ -1,4 +1,3 @@
-# requirements.txt
 azure-functions
 pandas
 numpy
@@ -6,3 +5,5 @@ azure-storage-blob
 matplotlib
 seaborn
 azure-cosmos
+bcrypt
+PyJWT
