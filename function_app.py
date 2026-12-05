@@ -4,9 +4,15 @@ import pandas as pd
 import io
 import json
 import hashlib
+import bcrypt
+import jwt
+import datetime
 from azure.storage.blob import BlobServiceClient
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
+
+# Secret key for JWT (In a real production app, store this in Azure Environment Variables)
+JWT_SECRET = "super_secret_key_for_phase3_change_this"
 
 # Helper function to connect to Cosmos DB
 def get_cosmos_db():
@@ -114,3 +120,83 @@ def get_nutrition_data(req: func.HttpRequest) -> func.HttpResponse:
              f"Error fetching cached data: {str(e)}", 
              status_code=500
         )
+
+# ==========================================
+# 3. AUTHENTICATION: REGISTER
+# ==========================================
+@app.route(route="register", methods=["POST"])
+def register(req: func.HttpRequest) -> func.HttpResponse:
+    try:
+        req_body = req.get_json()
+        email = req_body.get('email')
+        password = req_body.get('password')
+        name = req_body.get('name', 'User')
+
+        if not email or not password:
+            return func.HttpResponse("Email and password are required.", status_code=400)
+
+        db = get_cosmos_db()
+        users_container = db.get_container_client("users")
+
+        # Check if user already exists
+        query = f"SELECT * FROM c WHERE c.email = '{email}'"
+        existing_users = list(users_container.query_items(query=query, enable_cross_partition_query=True))
+        if existing_users:
+            return func.HttpResponse("User already exists.", status_code=400)
+
+        # Hash the password securely
+        salt = bcrypt.gensalt()
+        hashed_password = bcrypt.hashpw(password.encode('utf-8'), salt).decode('utf-8')
+
+        # Save to Cosmos DB
+        new_user = {
+            "id": email,
+            "userId": email,
+            "email": email,
+            "name": name,
+            "password_hash": hashed_password
+        }
+        users_container.upsert_item(new_user)
+
+        return func.HttpResponse(json.dumps({"message": "User registered successfully!"}), status_code=201, mimetype="application/json")
+    except Exception as e:
+        return func.HttpResponse(f"Error: {str(e)}", status_code=500)
+
+# ==========================================
+# 4. AUTHENTICATION: LOGIN
+# ==========================================
+@app.route(route="login", methods=["POST"])
+def login(req: func.HttpRequest) -> func.HttpResponse:
+    try:
+        req_body = req.get_json()
+        email = req_body.get('email')
+        password = req_body.get('password')
+
+        db = get_cosmos_db()
+        users_container = db.get_container_client("users")
+
+        # Find the user by Email (which is our ID)
+        try:
+            user = users_container.read_item(item=email, partition_key=email)
+        except Exception:
+            return func.HttpResponse("Invalid email or password.", status_code=401)
+
+        # Verify the password matches the hash
+        if not bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8')):
+            return func.HttpResponse("Invalid email or password.", status_code=401)
+
+        # Generate JWT Token (Valid for 24 hours)
+        token = jwt.encode({
+            'userId': user['userId'],
+            'email': user['email'],
+            'name': user['name'],
+            'exp': datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=24)
+        }, JWT_SECRET, algorithm='HS256')
+
+        return func.HttpResponse(
+            json.dumps({"token": token, "name": user['name']}),
+            status_code=200,
+            mimetype="application/json"
+        )
+    except Exception as e:
+        return func.HttpResponse(f"Error: {str(e)}", status_code=500)
