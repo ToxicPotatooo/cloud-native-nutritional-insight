@@ -15,3 +15,5 @@ Thumbs.db
 simulated_nosql/
 
 .python_packages
+
+local.settings.json
