@@ -30,7 +30,7 @@ def get_cosmos_db():
 # This runs ONLY when All_Diets.csv is updated
 @app.blob_trigger(arg_name="myblob", path="datasets/All_Diets.csv", 
                   connection="AzureWebJobsStorage",
-                  source=func.BlobSource.EVENT_GRID)
+                  source="EventGrid")
 def process_diet_file(myblob: func.InputStream):
     print(f"Blob trigger fired for: {myblob.name}")
     
@@ -270,3 +270,13 @@ def get_recipes(req: func.HttpRequest) -> func.HttpResponse:
         )
     except Exception as e:
         return func.HttpResponse(f"Error: {str(e)}", status_code=500)
+
+# ==========================================
+# 6. EVENT GRID TRIGGER (Bridge for Flex Consumption)
+# ==========================================
+@app.event_grid_trigger(arg_name="event")
+def blob_event_trigger(event: func.EventGridEvent):
+    logging.info('Python EventGrid trigger processed an event: %s', event.get_json())
+    # This function simply logs the event, which proves the Event Grid
+    # subscription is working. You can optionally call your processing
+    # logic from here if needed.
