@@ -1,47 +1,117 @@
 import azure.functions as func
 import os
-from azure.storage.blob import BlobServiceClient
 import pandas as pd
 import io
 import json
+import hashlib
+from azure.storage.blob import BlobServiceClient
 
-# Initialize the Azure Function App
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
+# Helper function to connect to Cosmos DB
+def get_cosmos_db():
+    connection_string = os.environ["CosmosDBConnection"]
+    from importlib import import_module
+
+    CosmosClient = import_module("azure.cosmos").CosmosClient
+    client = CosmosClient.from_connection_string(connection_string)
+    return client.get_database_client("NutritionDB")
+
+# ==========================================
+# 1. BLOB TRIGGER (The Heavy Lifter)
+# ==========================================
+# This runs ONLY when All_Diets.csv is updated
+@app.blob_trigger(arg_name="myblob", path="datasets/All_Diets.csv", 
+                  connection="AZURE_STORAGE_CONNECTION_STRING",
+                  source=func.BlobSource.EVENT_GRID)
+def process_diet_file(myblob: func.InputStream):
+    print(f"Blob trigger fired for: {myblob.name}")
+    
+    # 1. Read the file and create a hash (fingerprint) of it
+    blob_data = myblob.read()
+    file_hash = hashlib.md5(blob_data).hexdigest()
+    
+    db = get_cosmos_db()
+    state_container = db.get_container_client("processingState")
+    agg_container = db.get_container_client("aggregates")
+    recipes_container = db.get_container_client("recipes")
+    
+    # 2. CACHE CHECK: If the file hash hasn't changed, skip processing completely
+    try:
+        state_item = state_container.read_item(item="latest_file", partition_key="latest_file")
+        if state_item.get("file_hash") == file_hash:
+            print("File has not changed. Skipping data cleaning and calculations.")
+            return
+    except Exception:
+        print("No previous state found. Processing for the first time...")
+        
+    # 3. DATA CLEANING (Only runs if file changed)
+    print("Starting data cleaning...")
+    df = pd.read_csv(io.BytesIO(blob_data))
+    df = df.dropna().drop_duplicates() # Basic cleaning based on your Phase 2
+    
+    # 4. RESULT CALCULATION
+    print("Calculating aggregates...")
+    avg_macros = df.groupby('Diet_type')[['Protein(g)', 'Carbs(g)', 'Fat(g)']].mean()
+    result = avg_macros.reset_index().to_dict(orient='records')
+    
+    # 5. SAVE TO CACHE (Cosmos DB)
+    dashboard_data = {
+        "id": "dashboard_metrics",
+        "total_recipes": len(df),
+        "avg_macros": result
+    }
+    agg_container.upsert_item(dashboard_data)
+    print("Dashboard metrics saved to cache.")
+    
+    # 6. SAVE RECIPES (For Phase 3 search/pagination)
+    print("Saving individual recipes for search...")
+    for index, row in df.iterrows():
+        recipe_item = row.to_dict()
+        recipe_item['id'] = str(index)
+        recipe_item['dietType'] = recipe_item.get('Diet_type', 'unknown')
+        
+        # Convert numpy types to standard Python types so Cosmos DB can read it
+        recipe_item = json.loads(json.dumps(recipe_item, default=str))
+        
+        recipes_container.upsert_item(recipe_item)
+        
+    # 7. UPDATE STATE (So we know this version is processed)
+    state_container.upsert_item({
+        "id": "latest_file", 
+        "file_hash": file_hash
+    })
+    print("Processing complete!")
+
+
+# ==========================================
+# 2. HTTP TRIGGER (The Fast API)
+# ==========================================
 @app.route(route="get_nutrition_data")
 def get_nutrition_data(req: func.HttpRequest) -> func.HttpResponse:
     try:
-        # 1. Connect to Azure Blob Storage
-        connect_str = os.getenv('AZURE_STORAGE_CONNECTION_STRING')
-        if not connect_str:
-            return func.HttpResponse("Connection string not found.", status_code=500)
-            
-        blob_service_client = BlobServiceClient.from_connection_string(connect_str)
+        # Instead of reading the CSV, we just read 1 document from Cosmos DB
+        db = get_cosmos_db()
+        agg_container = db.get_container_client("aggregates")
         
-        container_name = 'datasets'
-        blob_name = 'All_Diets.csv'
+        # Fetch the cached data
+        cached_data = agg_container.read_item(item="dashboard_metrics", partition_key="dashboard_metrics")
         
-        # 2. Download and Read the CSV
-        container_client = blob_service_client.get_container_client(container_name)
-        blob_client = container_client.get_blob_client(blob_name)
-        
-        stream = blob_client.download_blob().readall()
-        df = pd.read_csv(io.BytesIO(stream))
-        
-        # 3. Process the Data
-        avg_macros = df.groupby('Diet_type')[['Protein(g)', 'Carbs(g)', 'Fat(g)']].mean()
-        
-        # 4. Convert to JSON and return to the frontend
-        result = avg_macros.reset_index().to_dict(orient='records')
+        # Clean up Cosmos DB system properties before sending to frontend
+        cached_data.pop('_rid', None)
+        cached_data.pop('_self', None)
+        cached_data.pop('_etag', None)
+        cached_data.pop('_attachments', None)
+        cached_data.pop('_ts', None)
         
         return func.HttpResponse(
-             json.dumps(result),
+             json.dumps(cached_data),
              mimetype="application/json",
              status_code=200
         )
         
     except Exception as e:
         return func.HttpResponse(
-             f"Error processing data: {str(e)}",
+             f"Error fetching cached data: {str(e)}", 
              status_code=500
         )
