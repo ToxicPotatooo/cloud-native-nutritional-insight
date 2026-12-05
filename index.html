@@ -234,11 +234,20 @@
           const response = await fetch("/.auth/me");
           const data = await response.json();
 
+          let githubName = null;
+
+          // Handle standard object format
           if (data && data.clientPrincipal) {
-            const githubName =
-              data.clientPrincipal.userDetails || "GitHub User";
+            githubName = data.clientPrincipal.userDetails || "GitHub User";
+          }
+          // Handle the array format (which your screenshot showed you are getting)
+          else if (Array.isArray(data) && data.length > 0) {
+            githubName = data[0].user_id || "GitHub User";
+          }
+
+          if (githubName) {
             showDashboard(githubName);
-            fetchDashboardData(); // No token needed for OAuth
+            fetchDashboardData();
             fetchRecipes(1);
           }
         } catch (error) {
