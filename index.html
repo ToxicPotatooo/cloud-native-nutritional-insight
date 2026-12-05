@@ -130,37 +130,67 @@
           </div>
         </section>
 
-        <!-- Filters -->
-        <section class="mb-8">
-          <h2 class="text-2xl font-semibold mb-4">
-            Filters and Data Interaction
-          </h2>
-          <div class="flex flex-wrap gap-4">
+        <!-- Filters & Data Table -->
+        <section class="mb-8 bg-white p-4 rounded-lg shadow-md">
+          <h2 class="text-xl font-semibold mb-4">Search Recipes</h2>
+          <div class="flex flex-wrap gap-4 mb-4">
             <input
+              id="search-input"
               type="text"
-              placeholder="Search by keyword..."
-              class="p-2 border rounded w-full sm:w-auto"
+              placeholder="Search by recipe name..."
+              class="p-2 border rounded w-full sm:w-1/3 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
-            <select class="p-2 border rounded w-full sm:w-auto">
-              <option value="all">All Diet Types</option>
+            <select
+              id="diet-filter"
+              class="p-2 border rounded w-full sm:w-1/4 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">All Diet Types</option>
               <option value="vegan">Vegan</option>
               <option value="keto">Keto</option>
+              <option value="paleo">Paleo</option>
+              <option value="mediterranean">Mediterranean</option>
             </select>
+            <button
+              id="search-btn"
+              class="bg-blue-600 text-white py-2 px-6 rounded hover:bg-blue-700"
+            >
+              Search
+            </button>
           </div>
-        </section>
 
-        <!-- Pagination -->
-        <section>
-          <h2 class="text-2xl font-semibold mb-4">Pagination</h2>
-          <div class="flex justify-center gap-2 mt-4">
-            <button class="px-3 py-1 bg-gray-300 rounded hover:bg-gray-400">
+          <!-- Results Table -->
+          <div class="overflow-x-auto">
+            <table class="min-w-full bg-white">
+              <thead class="bg-gray-100 text-gray-600">
+                <tr>
+                  <th class="py-2 px-4 text-left">Recipe Name</th>
+                  <th class="py-2 px-4 text-left">Diet Type</th>
+                  <th class="py-2 px-4 text-left">Protein (g)</th>
+                  <th class="py-2 px-4 text-left">Carbs (g)</th>
+                  <th class="py-2 px-4 text-left">Fat (g)</th>
+                </tr>
+              </thead>
+              <tbody id="recipe-table-body">
+                <!-- Rows will be inserted here by JavaScript -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagination -->
+          <div class="flex justify-center gap-2 mt-6">
+            <button
+              id="prev-btn"
+              class="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300 disabled:opacity-50"
+            >
               Previous
             </button>
-            <button class="px-3 py-1 bg-blue-600 text-white rounded">1</button>
-            <button class="px-3 py-1 bg-gray-300 rounded hover:bg-gray-400">
-              2
-            </button>
-            <button class="px-3 py-1 bg-gray-300 rounded hover:bg-gray-400">
+            <span id="page-indicator" class="px-4 py-2 font-semibold"
+              >Page 1</span
+            >
+            <button
+              id="next-btn"
+              class="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
+            >
               Next
             </button>
           </div>
@@ -174,6 +204,7 @@
     <script>
       const API_BASE_URL =
         "https://diet-analysis-func-2026-c6gebmdve7fyebas.canadacentral-01.azurewebsites.net/api";
+
       const loginScreen = document.getElementById("login-screen");
       const dashboardScreen = document.getElementById("dashboard-screen");
       const userDisplayName = document.getElementById("user-display-name");
@@ -184,14 +215,34 @@
       const totalRecipes = document.getElementById("total-recipes");
 
       let isLoginMode = true;
+      let currentPage = 1;
 
-      // 1. Check if user is already logged in
-      window.onload = () => {
+      // 1. Check if user is already logged in (Custom or GitHub)
+      window.onload = async () => {
+        // A. Check for Custom Email/Password Login
         const token = localStorage.getItem("jwt_token");
         const name = localStorage.getItem("user_name");
         if (token && name) {
           showDashboard(name);
           fetchDashboardData(token);
+          fetchRecipes(1);
+          return;
+        }
+
+        // B. Check for GitHub OAuth Login (Azure Easy Auth)
+        try {
+          const response = await fetch("/.auth/me");
+          const data = await response.json();
+
+          if (data && data.clientPrincipal) {
+            const githubName =
+              data.clientPrincipal.userDetails || "GitHub User";
+            showDashboard(githubName);
+            fetchDashboardData(); // No token needed for OAuth
+            fetchRecipes(1);
+          }
+        } catch (error) {
+          console.log("No GitHub session found.");
         }
       };
 
@@ -236,14 +287,14 @@
           }
 
           if (isLoginMode) {
-            // Save token and show dashboard
             localStorage.setItem("jwt_token", data.token);
             localStorage.setItem("user_name", data.name);
             showDashboard(data.name);
             fetchDashboardData(data.token);
+            fetchRecipes(1);
           } else {
             alert("Registration successful! Please login.");
-            toggleAuthBtn.click(); // Switch back to login
+            toggleAuthBtn.click();
           }
         } catch (error) {
           errorMsg.textContent = error.message;
@@ -260,20 +311,20 @@
         userDisplayName.textContent = name;
       }
 
-      // 5. Logout
+      // 5. Logout (Clears both Custom and Azure OAuth)
       document.getElementById("logout-btn").addEventListener("click", () => {
         localStorage.removeItem("jwt_token");
         localStorage.removeItem("user_name");
-        dashboardScreen.classList.add("hidden");
-        loginScreen.classList.remove("hidden");
+        // Redirects to Azure logout, then back to root
+        window.location.href = "/.auth/logout?post_logout_redirect_uri=/";
       });
 
-      // 6. Fetch cached data from your Phase 3 API
+      // 6. Fetch cached data
       async function fetchDashboardData(token) {
         try {
-          // Note: If your API doesn't require the token yet, you can remove the Authorization header
+          const headers = token ? { Authorization: `Bearer ${token}` } : {};
           const response = await fetch(API_BASE_URL + "/get_nutrition_data", {
-            headers: { Authorization: `Bearer ${token}` },
+            headers,
           });
           const data = await response.json();
 
@@ -284,6 +335,68 @@
           console.error("Failed to fetch dashboard data:", error);
         }
       }
+
+      // 7. Fetch Recipes (Search, Filter, Pagination)
+      async function fetchRecipes(page = 1) {
+        const keyword = document.getElementById("search-input").value;
+        const diet = document.getElementById("diet-filter").value;
+
+        let url = `${API_BASE_URL}/recipes?page=${page}&limit=5`;
+        if (keyword) url += `&q=${encodeURIComponent(keyword)}`;
+        if (diet) url += `&diet=${encodeURIComponent(diet)}`;
+
+        try {
+          const response = await fetch(url);
+          const data = await response.json();
+
+          const tbody = document.getElementById("recipe-table-body");
+          tbody.innerHTML = "";
+
+          if (data.results.length === 0) {
+            tbody.innerHTML =
+              '<tr><td colspan="5" class="text-center py-4 text-gray-500">No recipes found.</td></tr>';
+          } else {
+            data.results.forEach((recipe) => {
+              const row = `
+                <tr class="border-b hover:bg-gray-50">
+                  <td class="py-2 px-4">${recipe.Recipe_name || "N/A"}</td>
+                  <td class="py-2 px-4 capitalize">${recipe.dietType || "N/A"}</td>
+                  <td class="py-2 px-4">${recipe["Protein(g)"] ? recipe["Protein(g)"].toFixed(1) : "-"}</td>
+                  <td class="py-2 px-4">${recipe["Carbs(g)"] ? recipe["Carbs(g)"].toFixed(1) : "-"}</td>
+                  <td class="py-2 px-4">${recipe["Fat(g)"] ? recipe["Fat(g)"].toFixed(1) : "-"}</td>
+                </tr>
+              `;
+              tbody.innerHTML += row;
+            });
+          }
+
+          document.getElementById("page-indicator").textContent =
+            `Page ${page}`;
+          document.getElementById("prev-btn").disabled = page === 1;
+          document.getElementById("next-btn").disabled =
+            data.results.length < 5;
+        } catch (error) {
+          console.error("Error fetching recipes:", error);
+        }
+      }
+
+      // Event Listeners for Search and Pagination
+      document.getElementById("search-btn").addEventListener("click", () => {
+        currentPage = 1;
+        fetchRecipes(currentPage);
+      });
+
+      document.getElementById("prev-btn").addEventListener("click", () => {
+        if (currentPage > 1) {
+          currentPage--;
+          fetchRecipes(currentPage);
+        }
+      });
+
+      document.getElementById("next-btn").addEventListener("click", () => {
+        currentPage++;
+        fetchRecipes(currentPage);
+      });
     </script>
   </body>
 </html>
