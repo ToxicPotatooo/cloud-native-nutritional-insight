@@ -1,0 +1,8 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "python"
+    "CosmosDBConnection": "YOUR_COSMOS_DB_CONNECTION_STRING_HERE"
+  }
+}
