@@ -53,7 +53,7 @@ def process_diet_file(myblob: func.InputStream):
     # 3. DATA CLEANING (Only runs if file changed)
     print("Starting data cleaning...")
     df = pd.read_csv(io.BytesIO(blob_data))
-    df = df.dropna().drop_duplicates() # Basic cleaning based on your Phase 2
+    df = df.dropna().drop_duplicates()
     
     # 4. RESULT CALCULATION
     print("Calculating aggregates...")
@@ -172,20 +172,32 @@ def login(req: func.HttpRequest) -> func.HttpResponse:
         email = req_body.get('email')
         password = req_body.get('password')
 
+        print(f"Login attempt for email: {email}")
+
         db = get_cosmos_db()
         users_container = db.get_container_client("users")
 
-        # Find the user by Email (which is our ID)
-        try:
-            user = users_container.read_item(item=email, partition_key=email)
-        except Exception:
+        # Use a query instead of read_item to avoid Partition Key mismatches
+        query = f"SELECT * FROM c WHERE c.email = '{email}'"
+        items = list(users_container.query_items(query=query, enable_cross_partition_query=True))
+        
+        if not items:
+            print("User not found in database via query.")
+            return func.HttpResponse("Invalid email or password.", status_code=401)
+            
+        user = items[0]
+        print("User found. Verifying password...")
+
+        # Verify password
+        is_valid = bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8'))
+        
+        if not is_valid:
+            print("Password verification failed.")
             return func.HttpResponse("Invalid email or password.", status_code=401)
 
-        # Verify the password matches the hash
-        if not bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8')):
-            return func.HttpResponse("Invalid email or password.", status_code=401)
-
-        # Generate JWT Token (Valid for 24 hours)
+        print("Password verified successfully. Generating token.")
+        
+        # Generate Token
         token = jwt.encode({
             'userId': user['userId'],
             'email': user['email'],
@@ -199,4 +211,5 @@ def login(req: func.HttpRequest) -> func.HttpResponse:
             mimetype="application/json"
         )
     except Exception as e:
+        print(f"Unexpected error: {str(e)}")
         return func.HttpResponse(f"Error: {str(e)}", status_code=500)
