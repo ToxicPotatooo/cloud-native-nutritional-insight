@@ -3,6 +3,6 @@
   "Values": {
     "AzureWebJobsStorage": "UseDevelopmentStorage=true",
     "FUNCTIONS_WORKER_RUNTIME": "python",
-    "CosmosDBConnection": "YOUR_COSMOS_DB_CONNECTION_STRING_HERE"
+    "CosmosDBConnection": "AccountEndpoint=https://nutrition-insights-db.documents.azure.com:443/;AccountKey=XenGyNh9pLdA0cm3a6fmv0wadyxcPQggsGMCbd1DrMyM3KLcpVfMUkKsjEeHTCQD43AFRxFaUrppACDbnIUEnA==;"
   }
 }
