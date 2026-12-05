@@ -7,6 +7,7 @@ import hashlib
 import bcrypt
 import jwt
 import datetime
+import logging
 from azure.storage.blob import BlobServiceClient
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
@@ -172,7 +173,7 @@ def login(req: func.HttpRequest) -> func.HttpResponse:
         email = req_body.get('email')
         password = req_body.get('password')
 
-        print(f"Login attempt for email: {email}")
+        logging.info(f"Login attempt for email: [{email}]")
 
         db = get_cosmos_db()
         users_container = db.get_container_client("users")
@@ -182,20 +183,20 @@ def login(req: func.HttpRequest) -> func.HttpResponse:
         items = list(users_container.query_items(query=query, enable_cross_partition_query=True))
         
         if not items:
-            print("User not found in database via query.")
-            return func.HttpResponse("Invalid email or password.", status_code=401)
+            logging.warning(f"User not found in database: [{email}]")
+            return func.HttpResponse("ERROR: User not found in database.", status_code=401)
             
         user = items[0]
-        print("User found. Verifying password...")
+        logging.info("User found. Verifying password...")
 
         # Verify password
         is_valid = bcrypt.checkpw(password.encode('utf-8'), user['password_hash'].encode('utf-8'))
         
         if not is_valid:
-            print("Password verification failed.")
-            return func.HttpResponse("Invalid email or password.", status_code=401)
+            logging.warning("Password verification failed.")
+            return func.HttpResponse("ERROR: Incorrect password.", status_code=401)
 
-        print("Password verified successfully. Generating token.")
+        logging.info("Password verified successfully. Generating token.")
         
         # Generate Token
         token = jwt.encode({
@@ -211,5 +212,5 @@ def login(req: func.HttpRequest) -> func.HttpResponse:
             mimetype="application/json"
         )
     except Exception as e:
-        print(f"Unexpected error: {str(e)}")
-        return func.HttpResponse(f"Error: {str(e)}", status_code=500)
+        logging.error(f"Unexpected error: {str(e)}")
+        return func.HttpResponse(f"ERROR: {str(e)}", status_code=500)
