@@ -91,7 +91,7 @@ def process_diet_file(myblob: func.InputStream):
 
 
 # ==========================================
-# 2. HTTP TRIGGER (The Fast API)
+# 2. HTTP TRIGGER (The Fast Cached API)
 # ==========================================
 @app.route(route="get_nutrition_data")
 def get_nutrition_data(req: func.HttpRequest) -> func.HttpResponse:
@@ -214,3 +214,58 @@ def login(req: func.HttpRequest) -> func.HttpResponse:
     except Exception as e:
         logging.error(f"Unexpected error: {str(e)}")
         return func.HttpResponse(f"ERROR: {str(e)}", status_code=500)
+
+# ==========================================
+# 5. DATA INTERACTION: RECIPES (Search, Filter, Paginate)
+# ==========================================
+@app.route(route="recipes", methods=["GET"])
+def get_recipes(req: func.HttpRequest) -> func.HttpResponse:
+    try:
+        # Get query parameters
+        keyword = req.params.get('q', '')
+        diet_type = req.params.get('diet', '')
+        page = int(req.params.get('page', 1))
+        limit = int(req.params.get('limit', 10))
+        offset = (page - 1) * limit
+
+        db = get_cosmos_db()
+        recipes_container = db.get_container_client("recipes")
+
+        # Build the dynamic SQL query
+        query = "SELECT * FROM c WHERE 1=1"
+        parameters = []
+
+        # Keyword search on Recipe_name (adjust field if yours is named differently, e.g. 'Recipe_name' or 'recipe_name')
+        if keyword:
+            query += " AND CONTAINS(LOWER(c.Recipe_name), LOWER(@keyword))"
+            parameters.append({"name": "@keyword", "value": keyword})
+        
+        if diet_type:
+            query += " AND c.dietType = @diet"
+            parameters.append({"name": "@diet", "value": diet_type})
+
+        # Add pagination
+        query += f" OFFSET {offset} LIMIT {limit}"
+
+        # Execute query
+        items = list(recipes_container.query_items(
+            query=query,
+            parameters=parameters,
+            enable_cross_partition_query=True
+        ))
+
+        # Clean up Cosmos DB system properties
+        for item in items:
+            item.pop('_rid', None)
+            item.pop('_self', None)
+            item.pop('_etag', None)
+            item.pop('_attachments', None)
+            item.pop('_ts', None)
+
+        return func.HttpResponse(
+            json.dumps({"page": page, "limit": limit, "results": items}),
+            mimetype="application/json",
+            status_code=200
+        )
+    except Exception as e:
+        return func.HttpResponse(f"Error: {str(e)}", status_code=500)
